@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { AppRoutes } from "./App";
+import { PortfolioNotice } from "./components/PortfolioNotice";
+import "@fontsource-variable/schibsted-grotesk";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -22,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <AuthProvider>
           <AppRoutes />
+          <PortfolioNotice />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

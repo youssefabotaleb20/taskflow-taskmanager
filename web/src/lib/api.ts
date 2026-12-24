@@ -43,21 +43,26 @@ export function setSessionExpiredHandler(fn: Listener) {
 // Several requests can fail with 401 at once; they all wait on one refresh.
 let refreshing: Promise<boolean> | null = null;
 
+const unreachable = () => new ApiError(0, "network", "Can't reach the server. Check your connection and try again.");
+
+/** Resolves to false only when the server rejects the token. An unreachable server throws, so nobody is signed out by it. */
 async function refreshTokens(): Promise<boolean> {
   const tokens = tokenStore.get();
   if (!tokens) return false;
+  let res: Response;
   try {
-    const res = await fetch(`${BASE}/auth/refresh`, {
+    res = await fetch(`${BASE}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: tokens.refreshToken }),
     });
-    if (!res.ok) return false;
-    tokenStore.set((await res.json()) as Tokens);
-    return true;
   } catch {
-    return false;
+    throw unreachable();
   }
+  if (res.status >= 500 || res.status === 429) throw unreachable();
+  if (!res.ok) return false;
+  tokenStore.set((await res.json()) as Tokens);
+  return true;
 }
 
 interface RequestOptions {
@@ -83,7 +88,7 @@ export async function api<T>(path: string, options: RequestOptions = {}, retried
   try {
     res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new ApiError(0, "network", "Can't reach the server. Check your connection and try again.");
+    throw unreachable();
   }
 
   if (res.status === 401 && auth && tokens && !retried) {

@@ -32,6 +32,13 @@ describe("api client", () => {
     expect(tokenStore.get()).toBeNull();
   });
 
+  it("keeps the tokens when the refresh request can't reach the server", async () => {
+    tokenStore.set({ accessToken: "expired", refreshToken: "refresh:u1" });
+    server.use(http.post(`${API_BASE}/auth/refresh`, () => HttpResponse.error()));
+    await expect(api("/auth/me")).rejects.toMatchObject({ code: "network" });
+    expect(tokenStore.get()?.refreshToken).toBe("refresh:u1");
+  });
+
   it("turns API errors into ApiError with field details", async () => {
     server.use(
       http.post(`${API_BASE}/projects`, () =>

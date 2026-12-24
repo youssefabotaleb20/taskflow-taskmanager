@@ -15,7 +15,7 @@ import { swaggerCsp, swaggerPage } from "./docs/swaggerPage.js";
 export function createApp() {
   const app = express();
 
-  app.set("trust proxy", 1); // Render and most hosts sit behind one proxy.
+  app.set("trust proxy", 1); // Vercel and most hosts sit behind one proxy.
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins, credentials: false }));
   app.use(express.json({ limit: "100kb" }));
