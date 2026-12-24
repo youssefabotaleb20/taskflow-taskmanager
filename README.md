@@ -13,6 +13,8 @@ It's a TypeScript monorepo with a REST API and a React web app. The API is also 
 | --- | --- |
 | ![Task panel](docs/screenshots/task.png) | ![Swagger UI](docs/screenshots/swagger.png) |
 
+It's a portfolio project, not a commercial product. The live site says so in a notice on the first visit and in a line at the bottom of every page.
+
 ## Features
 
 - **Accounts:** sign up, log in, short-lived JWT access tokens with rotating refresh tokens
@@ -21,7 +23,8 @@ It's a TypeScript monorepo with a REST API and a React web app. The API is also 
 - **Comments:** threaded under each task, with a live comment count on the board
 - **Permissions:** only members see a project (others get a 404), only the owner can manage it, only the creator or owner can delete a task
 - **Offline sync for mobile:** `GET /projects/:id/tasks?updatedSince=<time>` returns everything changed since the last sync, deletions included
-- **Accessible UI:** labelled controls, keyboard support (Escape closes the task panel), skip link, reduced-motion support, works at phone width
+- **Motion that explains:** cards travel to their new lane, the progress bar resizes as tasks move, and the login page has a small working board to try before signing up
+- **Accessible UI:** labelled controls, native dialogs with focus handling, keyboard support, skip link, reduced-motion support, works at phone width
 
 ## Tech stack
 
@@ -29,7 +32,7 @@ It's a TypeScript monorepo with a REST API and a React web app. The API is also 
 | --- | --- |
 | API | Node.js 22, Express 5, TypeScript, MongoDB with Mongoose, Zod validation, JWT, bcrypt, Helmet, rate limiting, pino logging |
 | API docs | OpenAPI 3 with Swagger UI at `/docs` |
-| Web | React 19, Vite, TypeScript, React Router, TanStack Query, Tailwind CSS 4 |
+| Web | React 19, Vite, TypeScript, React Router, TanStack Query, Tailwind CSS 4, Schibsted Grotesk (self-hosted) |
 | Testing | Vitest, Supertest and mongodb-memory-server (API); React Testing Library, user-event and MSW (web) |
 | DevOps | Docker, Docker Compose, GitHub Actions, Vercel (serverless), MongoDB Atlas |
 
@@ -57,7 +60,8 @@ api/
   test/                  integration tests against an in-memory MongoDB
 web/
   src/
-    lib/                 API client with token refresh, auth context, React Query hooks
+    components/          shared UI, modal, portfolio notice, sample board
+    lib/                 API client with token refresh, auth context, React Query hooks, card motion
     pages/               login/register, projects, board, task panel
     test/                React Testing Library tests with an MSW fake API
 ```
@@ -94,7 +98,7 @@ npm run typecheck
 ```
 
 - **API (29 tests):** each test hits the real Express app through Supertest, backed by a throwaway in-memory MongoDB. They cover auth and token rotation, permissions, filters, pagination, sync and comment counts.
-- **Web (29 tests):** React Testing Library renders the whole app and drives it the way a user would (labels, roles, keyboard). MSW stands in for the API with the same response shapes, so the tests cover login, the board, filters, the task panel, comments and the token-refresh logic in the API client.
+- **Web (36 tests):** React Testing Library renders the whole app and drives it the way a user would (labels, roles, keyboard). MSW stands in for the API with the same response shapes, so the tests cover login, the board, filters, the task panel, comments, the portfolio notice, and what happens when the server refuses a change or can't be reached.
 
 GitHub Actions runs lint, typecheck, tests and builds for both packages on every push and pull request, then builds both Docker images.
 

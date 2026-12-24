@@ -4,6 +4,7 @@ import { PublicOnly, RequireAuth } from "./components/RouteGuards";
 import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { ProjectPage } from "./pages/ProjectPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { TaskPanel } from "./pages/TaskPanel";
 
 export function AppRoutes() {
@@ -19,7 +20,7 @@ export function AppRoutes() {
           <Route path="projects/:projectId" element={<ProjectPage />}>
             <Route path="tasks/:taskId" element={<TaskPanel />} />
           </Route>
-          <Route path="*" element={<p className="py-12 text-center text-slate-500">Page not found.</p>} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
     </Routes>

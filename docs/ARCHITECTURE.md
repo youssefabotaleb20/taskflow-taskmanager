@@ -15,7 +15,7 @@ The same Express app runs in three places without changes: on Vercel through `ap
 
 ## A request, end to end
 
-Here's what happens when someone drags a task to "Done" on the board:
+Here's what happens when someone sets a task to "Done" on the board:
 
 ```mermaid
 sequenceDiagram
@@ -26,6 +26,7 @@ sequenceDiagram
     participant DB as MongoDB
 
     UI->>RQ: useUpdateTask().mutate({ id, status: "done" })
+    RQ-->>UI: cache updated at once, the card moves lane
     RQ->>C: PATCH /tasks/:id
     C->>API: Authorization: Bearer <access token>
     API->>API: requireAuth verifies the JWT
@@ -35,11 +36,21 @@ sequenceDiagram
     API->>DB: save task (updatedAt changes)
     API-->>C: 200 { task }
     C-->>RQ: task
-    RQ->>RQ: update the task cache, refetch the board and counts
-    RQ-->>UI: re-render, the card moves column
+    RQ->>RQ: refetch the board, task and counts
+    RQ-->>UI: re-render with the server's data
 ```
 
-If the access token has expired, the API answers 401. The client then calls `POST /auth/refresh` once, stores the new token pair and retries the original request. If several requests fail at the same moment, they all wait on that single refresh rather than starting one each (`web/src/lib/api.ts`). If the refresh fails too, the client clears the tokens and sends the user to the login page.
+If the access token has expired, the API answers 401. The client then calls `POST /auth/refresh` once, stores the new token pair and retries the original request. If several requests fail at the same moment, they all wait on that single refresh rather than starting one each (`web/src/lib/api.ts`). If the server rejects the refresh token, the client clears the tokens and sends the user to the login page. If the server can't be reached at all, the tokens are kept and the user gets a "Try again" button, so a dropped connection never signs anyone out.
+
+If the update itself fails, the card goes back to its old lane and the board says why.
+
+### Inside the web app
+
+- **Design tokens** live in `web/src/index.css`: one green family for the interface, plus one colour per lane (grey, amber, green) used wherever a status appears.
+- **Card motion** is `useFlip` in `web/src/lib/motion.ts`. After each render it compares every card's position with the previous one and animates the difference with the Web Animations API. It works even though a card is a new DOM element in its new lane. It does nothing when the visitor prefers reduced motion.
+- **`Modal`** wraps the native `<dialog>`, which handles trapping focus, blocking the page behind and Escape. Closing blurs the current field first, because the task fields save on blur.
+- **`PortfolioNotice`** opens once per browser session, tracked in `sessionStorage`. `PortfolioCredit` is the permanent line at the bottom of each page.
+- **`DemoBoard`** on the login and sign-up pages is local state only. It never calls the API.
 
 ### Inside the API
 
@@ -109,6 +120,8 @@ erDiagram
 | API docs | A hand-written OpenAPI object, served through Swagger UI loaded from a CDN | **Generating docs from JSDoc comments:** that splits the spec across files. **`swagger-ui-express`:** it serves static files from `node_modules`, which serverless functions don't reliably bundle. |
 | Hosting | Vercel Hobby (free, no card) with MongoDB Atlas M0 | **Render:** the first plan, and `render.yaml` was written for it, but Render now needs a card even on its free plan, and the brief was zero spending. |
 | Web data layer | TanStack Query | **Redux or hand-written `useEffect` fetching:** caching, refetching and invalidation after a change would all have to be written by hand. |
+| Card animation | A small FLIP hook on the Web Animations API | **Framer Motion:** a large dependency for one effect. **The View Transitions API:** it snapshots the whole page and blocks input while it runs. |
+| Modals | Native `<dialog>` | **A hand-made overlay** (the first version): Tab could move focus to the page behind it. |
 | Web tests | React Testing Library plus MSW, rendering the whole app | **Mocking `fetch` or the API module:** that tests the wiring rather than what the user sees. MSW keeps the real client code, token refresh included, in every test. |
 
 ## Testing strategy
@@ -137,4 +150,4 @@ erDiagram
 3. **Move the web app to an httpOnly refresh cookie** and keep tokens in the JSON body for mobile only.
 4. **Share rate limits through Upstash Redis** (it has a free tier).
 5. **Use cursor pagination and a MongoDB text index for search.**
-6. **Add an activity feed per task** ("Sara moved this to Done"), with optimistic updates on the board.
+6. **Add an activity feed per task** ("Sara moved this to Done").

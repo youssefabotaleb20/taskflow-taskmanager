@@ -1,11 +1,20 @@
 export function formatDate(iso: string | null): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  const date = new Date(iso);
+  const otherYear = date.getUTCFullYear() !== new Date().getFullYear();
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: otherYear ? "numeric" : undefined,
+    timeZone: "UTC",
+  });
 }
 
 export function isOverdue(iso: string | null, status: string): boolean {
   if (!iso || status === "done") return false;
-  const today = new Date().toISOString().slice(0, 10);
+  // Due dates are calendar days, so compare with the user's own day rather than the UTC one.
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
   return iso.slice(0, 10) < today;
 }
 

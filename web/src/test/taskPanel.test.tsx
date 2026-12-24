@@ -64,6 +64,31 @@ describe("task panel", () => {
     await waitFor(() => expect(db.tasks[0].title).toBe("New name"));
   });
 
+  it("saves an edited title when the panel is closed with Escape", async () => {
+    const project = seedProject();
+    const task = seedTask(project.id, { title: "Old name" });
+    const { user } = renderApp(`/projects/${project.id}/tasks/${task.id}`);
+    const title = await screen.findByLabelText("Title");
+
+    await user.clear(title);
+    await user.type(title, "New name{Escape}");
+
+    expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();
+    expect(db.tasks[0].title).toBe("New name");
+  });
+
+  it("puts the old title back when it's cleared", async () => {
+    const project = seedProject();
+    const task = seedTask(project.id, { title: "Old name" });
+    const { user } = renderApp(`/projects/${project.id}/tasks/${task.id}`);
+    const title = await screen.findByLabelText("Title");
+
+    await user.clear(title);
+    await user.tab();
+
+    expect(title).toHaveValue("Old name");
+  });
+
   it("deletes a task after confirmation", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const project = seedProject();

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { renderApp } from "./render";
 import { tokenStore } from "../lib/api";
+import { API_BASE, server } from "./server";
 
 describe("authentication", () => {
   it("sends signed-out visitors to the login page", async () => {
@@ -27,6 +29,14 @@ describe("authentication", () => {
 
     expect(await screen.findByRole("heading", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByText("Alice Smith")).toBeInTheDocument();
+    expect(tokenStore.get()?.refreshToken).toBe("refresh:u1");
+  });
+
+  it("keeps the session when the server can't be reached", async () => {
+    server.use(http.get(`${API_BASE}/auth/me`, () => HttpResponse.error(), { once: true }));
+    const { user } = renderApp("/");
+    await user.click(await screen.findByRole("button", { name: /try again/i }));
+    expect(await screen.findByRole("heading", { name: "Projects" })).toBeInTheDocument();
     expect(tokenStore.get()?.refreshToken).toBe("refresh:u1");
   });
 

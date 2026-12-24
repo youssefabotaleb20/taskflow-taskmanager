@@ -45,6 +45,27 @@ describe("project board", () => {
     expect(db.tasks[0].status).toBe("done");
   });
 
+  it("moves the task back and says so when the server refuses", async () => {
+    const project = seedProject();
+    seedTask(project.id, { title: "Ship it" });
+    server.use(http.patch(`${API_BASE}/tasks/:id`, () => HttpResponse.error()));
+    const { user } = renderApp(`/projects/${project.id}`);
+
+    await user.selectOptions(await screen.findByLabelText("Status of Ship it"), "done");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/wasn't moved/i);
+    expect(within(column("To do")).getByText("Ship it")).toBeInTheDocument();
+    expect(screen.getByText("0 of 1 tasks done")).toBeInTheDocument();
+  });
+
+  it("shows why a task couldn't be added", async () => {
+    const project = seedProject();
+    server.use(http.post(`${API_BASE}/projects/:id/tasks`, () => HttpResponse.error()));
+    const { user } = renderApp(`/projects/${project.id}`);
+    await user.type(await screen.findByLabelText(/new task title/i), "Book venue{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/can't reach the server/i);
+  });
+
   it("filters by search text and assignee", async () => {
     const project = seedProject();
     seedTask(project.id, { title: "Design logo", assignee: alice });

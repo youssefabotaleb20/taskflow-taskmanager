@@ -54,6 +54,8 @@ export interface Tokens {
   refreshToken: string;
 }
 
+export const STATUSES: TaskStatus[] = ["todo", "in_progress", "done"];
+
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: "To do",
   in_progress: "In progress",

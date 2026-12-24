@@ -26,6 +26,11 @@ export interface TaskInput {
   dueDate?: string | null;
 }
 
+interface ProjectDetails {
+  project: Project;
+  taskCounts: Record<TaskStatus, number>;
+}
+
 export function useProjects() {
   return useQuery({ queryKey: keys.projects, queryFn: () => api<Page<Project>>("/projects", { query: { limit: 100 } }) });
 }
@@ -33,8 +38,7 @@ export function useProjects() {
 export function useProject(id: string) {
   return useQuery({
     queryKey: keys.project(id),
-    queryFn: () =>
-      api<{ project: Project; taskCounts: Record<TaskStatus, number> }>(`/projects/${id}`),
+    queryFn: () => api<ProjectDetails>(`/projects/${id}`),
   });
 }
 
@@ -63,6 +67,8 @@ export function useTasks(projectId: string, filters: TaskFilters) {
       api<Page<Task>>(`/projects/${projectId}/tasks`, {
         query: { limit: 100, sort: "-createdAt", q: filters.q, assignee: filters.assignee, priority: filters.priority },
       }),
+    // Keep the board on screen while a new search or filter loads.
+    placeholderData: (previous, query) => (query?.queryKey[1] === projectId ? previous : undefined),
   });
 }
 
@@ -86,8 +92,41 @@ export function useUpdateTask(projectId: string) {
   return useMutation({
     mutationFn: ({ id, ...body }: TaskInput & { id: string }) =>
       api<{ task: Task }>(`/tasks/${id}`, { method: "PATCH", body }),
-    onSuccess: ({ task }) => {
-      qc.setQueryData(keys.task(task.id), { task });
+    // Show the change at once and roll it back if the server refuses it.
+    onMutate: async ({ id, assignee, ...changes }) => {
+      await qc.cancelQueries({ queryKey: keys.project(projectId) });
+      await qc.cancelQueries({ queryKey: keys.task(id), exact: true });
+      const snapshot = [
+        ...qc.getQueriesData({ queryKey: keys.project(projectId) }),
+        ...qc.getQueriesData({ queryKey: keys.task(id), exact: true }),
+      ];
+      const project = qc.getQueryData<ProjectDetails>(keys.project(projectId));
+      const patch: Partial<Task> = { ...changes };
+      if (assignee !== undefined) patch.assignee = project?.project.members.find((m) => m.id === assignee) ?? null;
+
+      const lists = qc.getQueriesData<Page<Task>>({ queryKey: keys.allTasks(projectId) });
+      const current =
+        qc.getQueryData<{ task: Task }>(keys.task(id))?.task ??
+        lists.flatMap(([, list]) => list?.data ?? []).find((t) => t.id === id);
+
+      qc.setQueryData<{ task: Task }>(keys.task(id), (old) => old && { task: { ...old.task, ...patch } });
+      qc.setQueriesData<Page<Task>>(
+        { queryKey: keys.allTasks(projectId) },
+        (old) => old && { ...old, data: old.data.map((t) => (t.id === id ? { ...t, ...patch } : t)) },
+      );
+      if (project && current && changes.status && changes.status !== current.status) {
+        const taskCounts = { ...project.taskCounts };
+        taskCounts[current.status] -= 1;
+        taskCounts[changes.status] += 1;
+        qc.setQueryData<ProjectDetails>(keys.project(projectId), { ...project, taskCounts });
+      }
+      return { snapshot };
+    },
+    onError: (_err, _vars, context) => {
+      context?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data));
+    },
+    onSettled: (_data, _err, { id }) => {
+      qc.invalidateQueries({ queryKey: keys.task(id), exact: true });
       qc.invalidateQueries({ queryKey: keys.allTasks(projectId) });
       qc.invalidateQueries({ queryKey: keys.project(projectId), exact: true });
     },
