@@ -2,8 +2,9 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useCreateProject, useProjects } from "../lib/queries";
 import { timeAgo } from "../lib/format";
+import type { TaskStatus } from "../lib/types";
 import { useTitle } from "../lib/title";
-import { Alert, Avatar, Button, Loading, TextField } from "../components/ui";
+import { Alert, Avatar, Button, Loading, ProgressBar, TextField } from "../components/ui";
 
 export function ProjectsPage() {
   useTitle("Projects");
@@ -49,6 +50,7 @@ export function ProjectsPage() {
                   {project.description && (
                     <p className="mt-0.5 line-clamp-2 max-w-2xl wrap-anywhere text-ink-soft">{project.description}</p>
                   )}
+                  {project.taskCounts && <ListProgress counts={project.taskCounts} />}
                 </div>
                 <div className="flex min-w-0 items-center gap-3 text-sm text-ink-soft sm:w-68">
                   <Avatar user={project.owner} size="md" />
@@ -65,6 +67,21 @@ export function ProjectsPage() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function ListProgress({ counts }: { counts: Record<TaskStatus, number> }) {
+  const total = counts.todo + counts.in_progress + counts.done;
+  if (total === 0) return <p className="mt-3 text-sm text-ink-soft">No tasks yet</p>;
+  return (
+    <div className="mt-3.5 flex max-w-xl items-center gap-3">
+      <div className="flex-1">
+        <ProgressBar counts={counts} />
+      </div>
+      <p className="shrink-0 text-sm text-ink-soft tabular-nums">
+        {counts.done} of {total} done
+      </p>
     </div>
   );
 }

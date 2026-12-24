@@ -2,9 +2,10 @@ import { Router } from "express";
 import { z } from "zod";
 import { ProjectModel } from "../models/project.js";
 import { TaskModel } from "../models/task.js";
-import { CommentModel } from "../models/comment.js";
 import { UserModel } from "../models/user.js";
 import { getProjectForMember, getProjectForOwner } from "../services/access.js";
+import { SAMPLE_DOMAIN } from "../services/demo.js";
+import { countTasks, deleteProjects } from "../services/projects.js";
 import { HttpError } from "../utils/httpError.js";
 import { parse, parseId } from "../utils/validate.js";
 import { pageMeta, paginationSchema } from "../utils/pagination.js";
@@ -31,7 +32,11 @@ router.get("/", async (req, res) => {
       .populate("owner", MEMBER_FIELDS),
     ProjectModel.countDocuments(filter),
   ]);
-  res.json({ data, ...pageMeta(page, limit, total) });
+  const counts = await countTasks(data.map((p) => p._id));
+  res.json({
+    data: data.map((p) => ({ ...p.toJSON(), taskCounts: counts.get(p.id) })),
+    ...pageMeta(page, limit, total),
+  });
 });
 
 router.post("/", async (req, res) => {
@@ -44,11 +49,7 @@ router.post("/", async (req, res) => {
 router.get("/:projectId", async (req, res) => {
   const project = await getProjectForMember(req.params.projectId, req.userId!);
   await project.populate([{ path: "owner", select: MEMBER_FIELDS }, { path: "members", select: MEMBER_FIELDS }]);
-  const counts = await TaskModel.aggregate<{ _id: string; count: number }>([
-    { $match: { project: project._id, deletedAt: null } },
-    { $group: { _id: "$status", count: { $sum: 1 } } },
-  ]);
-  const taskCounts = { todo: 0, in_progress: 0, done: 0, ...Object.fromEntries(counts.map((c) => [c._id, c.count])) };
+  const taskCounts = (await countTasks([project._id])).get(project.id);
   res.json({ project, taskCounts });
 });
 
@@ -61,18 +62,17 @@ router.patch("/:projectId", async (req, res) => {
 
 router.delete("/:projectId", async (req, res) => {
   const project = await getProjectForOwner(req.params.projectId, req.userId!);
-  const taskIds = await TaskModel.find({ project: project._id }).distinct("_id");
-  await Promise.all([
-    CommentModel.deleteMany({ task: { $in: taskIds } }),
-    TaskModel.deleteMany({ project: project._id }),
-    project.deleteOne(),
-  ]);
+  await deleteProjects([project._id]);
   res.status(204).end();
 });
 
 router.post("/:projectId/members", async (req, res) => {
   const project = await getProjectForOwner(req.params.projectId, req.userId!);
   const { email } = parse(addMemberSchema, req.body);
+  const isSample = email.endsWith(SAMPLE_DOMAIN);
+  if (!isSample && (await UserModel.exists({ _id: req.userId, demoExpiresAt: { $exists: true } }))) {
+    throw HttpError.forbidden(`Demo accounts can't add real people. Try lina${SAMPLE_DOMAIN}`);
+  }
   const user = await UserModel.findOne({ email });
   if (!user) throw HttpError.notFound("User with that email");
   if (project.members.some((m) => m.toString() === user.id)) throw HttpError.conflict("Already a member");

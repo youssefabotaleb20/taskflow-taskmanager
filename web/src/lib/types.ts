@@ -5,6 +5,8 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  /** Only on demo accounts, which are deleted after this time. */
+  demoExpiresAt?: string;
 }
 
 export interface Project {
@@ -13,6 +15,8 @@ export interface Project {
   description: string;
   owner: User;
   members: User[];
+  /** Only in the project list. */
+  taskCounts?: Record<TaskStatus, number>;
   createdAt: string;
   updatedAt: string;
 }

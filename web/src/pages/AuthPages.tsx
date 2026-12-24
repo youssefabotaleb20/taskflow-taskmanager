@@ -24,7 +24,8 @@ function AuthShell({ title, children, footer }: { title: string; children: React
       <main className="flex flex-col bg-white px-5 py-6 sm:px-10 lg:py-8">
         <Logo />
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
-          <h1 className="mb-7 text-3xl font-bold tracking-tight">{title}</h1>
+          <h1 className="mb-6 text-3xl font-bold tracking-tight">{title}</h1>
+          <TryDemo />
           {children}
           <p className="mt-6 text-sm text-ink-soft">{footer}</p>
         </div>
@@ -38,6 +39,38 @@ function AuthShell({ title, children, footer }: { title: string; children: React
           <DemoBoard />
         </div>
       </aside>
+    </div>
+  );
+}
+
+function TryDemo() {
+  const { startDemo } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  async function onClick() {
+    setStarting(true);
+    setError(null);
+    try {
+      // Signing in redirects to the projects page.
+      await startDemo();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The demo couldn't start");
+      setStarting(false);
+    }
+  }
+
+  return (
+    <div className="mb-7 border-b border-line pb-7">
+      <Button onClick={() => void onClick()} loading={starting} className="w-full py-2.5">
+        Try the demo
+      </Button>
+      <p className="mt-2.5 text-sm text-ink-soft">Your own sample projects, no account needed.</p>
+      {error && (
+        <div className="mt-3">
+          <Alert>{error}</Alert>
+        </div>
+      )}
     </div>
   );
 }
@@ -99,7 +132,7 @@ export function LoginPage() {
           required
           error={errors.password}
         />
-        <Button type="submit" className="w-full" loading={submitting}>
+        <Button type="submit" variant="secondary" className="w-full" loading={submitting}>
           Log in
         </Button>
       </form>
@@ -168,7 +201,7 @@ export function RegisterPage() {
           hint="At least 8 characters"
           error={errors.password}
         />
-        <Button type="submit" className="w-full" loading={submitting}>
+        <Button type="submit" variant="secondary" className="w-full" loading={submitting}>
           Create account
         </Button>
       </form>

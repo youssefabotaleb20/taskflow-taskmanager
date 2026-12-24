@@ -81,6 +81,11 @@ export function seedComment(taskId: string, author: User, body: string): Comment
 const error = (status: number, code: string, message: string, details?: Record<string, string[]>) =>
   HttpResponse.json({ error: { code, message, details } }, { status });
 
+function taskCounts(projectId: string) {
+  const count = (s: string) => db.tasks.filter((t) => t.project === projectId && t.status === s).length;
+  return { todo: count("todo"), in_progress: count("in_progress"), done: count("done") };
+}
+
 const page = <T,>(data: T[]) => ({ data, page: 1, limit: 100, total: data.length, totalPages: 1 });
 
 function currentUser(request: Request): User | null {
@@ -88,7 +93,7 @@ function currentUser(request: Request): User | null {
   if (!token || !db.validAccessTokens.has(token)) return null;
   const id = token === "alice-token" ? alice.id : token.split(":")[1];
   const u = db.users.find((x) => x.id === id);
-  return u ? { id: u.id, name: u.name, email: u.email } : null;
+  return u ? { id: u.id, name: u.name, email: u.email, demoExpiresAt: u.demoExpiresAt } : null;
 }
 
 function issue(user: User) {
@@ -115,6 +120,18 @@ export const handlers = [
     return HttpResponse.json(issue({ id: user.id, name, email }), { status: 201 });
   }),
 
+  http.post(`${BASE}/auth/demo`, () => {
+    const user = {
+      id: nextId(),
+      name: "Demo Visitor",
+      email: "demo@taskflow.example",
+      demoExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    db.users.push({ ...user, password: "!" });
+    seedProject({ name: "Sample project", owner: user, members: [user] });
+    return HttpResponse.json(issue(user), { status: 201 });
+  }),
+
   http.post(`${BASE}/auth/refresh`, async ({ request }) => {
     const { refreshToken } = (await request.json()) as { refreshToken: string };
     const [, userId] = refreshToken.split(":");
@@ -134,7 +151,8 @@ export const handlers = [
   http.get(`${BASE}/projects`, ({ request }) => {
     const user = currentUser(request);
     if (!user) return error(401, "unauthorized", "Authentication required");
-    return HttpResponse.json(page(db.projects.filter((p) => p.members.some((m) => m.id === user.id))));
+    const mine = db.projects.filter((p) => p.members.some((m) => m.id === user.id));
+    return HttpResponse.json(page(mine.map((p) => ({ ...p, taskCounts: taskCounts(p.id) }))));
   }),
 
   http.post(`${BASE}/projects`, async ({ request }) => {
@@ -149,12 +167,24 @@ export const handlers = [
     if (!currentUser(request)) return error(401, "unauthorized", "Authentication required");
     const project = db.projects.find((p) => p.id === params.id);
     if (!project) return error(404, "not_found", "Project not found");
-    const live = db.tasks.filter((t) => t.project === project.id);
-    const count = (s: string) => live.filter((t) => t.status === s).length;
-    return HttpResponse.json({
-      project,
-      taskCounts: { todo: count("todo"), in_progress: count("in_progress"), done: count("done") },
-    });
+    return HttpResponse.json({ project, taskCounts: taskCounts(project.id) });
+  }),
+
+  http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {
+    const project = db.projects.find((p) => p.id === params.id)!;
+    Object.assign(project, await request.json());
+    return HttpResponse.json({ project });
+  }),
+
+  http.delete(`${BASE}/projects/:id`, ({ params }) => {
+    db.projects = db.projects.filter((p) => p.id !== params.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.delete(`${BASE}/projects/:id/members/:userId`, ({ params }) => {
+    const project = db.projects.find((p) => p.id === params.id)!;
+    project.members = project.members.filter((m) => m.id !== params.userId);
+    return new HttpResponse(null, { status: 204 });
   }),
 
   http.post(`${BASE}/projects/:id/members`, async ({ request, params }) => {

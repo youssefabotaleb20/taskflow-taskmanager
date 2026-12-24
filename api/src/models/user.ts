@@ -6,6 +6,8 @@ const userSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
+    // Set only on demo accounts, which are deleted after this time.
+    demoExpiresAt: { type: Date, index: { sparse: true } },
   },
   { timestamps: true },
 );

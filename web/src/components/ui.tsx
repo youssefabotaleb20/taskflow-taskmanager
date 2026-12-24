@@ -172,6 +172,14 @@ export function CommentIcon({ className = "size-3.5" }: { className?: string }) 
   );
 }
 
+export function CloseIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="size-4" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+      <path d="m3.5 3.5 9 9m0-9-9 9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** A tick that draws itself when a task lands in Done. */
 export function DoneCheck({ className }: { className?: string }) {
   return (

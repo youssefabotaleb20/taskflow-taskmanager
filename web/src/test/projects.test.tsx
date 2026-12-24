@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { renderApp } from "./render";
-import { seedProject } from "./server";
+import { seedProject, seedTask } from "./server";
 
 describe("projects page", () => {
   it("shows an empty state when there are no projects", async () => {
@@ -35,6 +35,15 @@ describe("projects page", () => {
 
     expect(await screen.findByRole("link", { name: /q4 launch/i })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: /new project/i })).not.toBeInTheDocument();
+  });
+
+  it("shows how far along each project is", async () => {
+    const project = seedProject();
+    seedTask(project.id, { status: "done" });
+    seedTask(project.id, { status: "todo" });
+    renderApp("/");
+    expect(await screen.findByText("1 of 2 done")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "1 to do, 0 in progress, 1 done" })).toBeInTheDocument();
   });
 
   it("opens a project from the list", async () => {

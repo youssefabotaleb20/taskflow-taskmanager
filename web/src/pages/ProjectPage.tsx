@@ -4,6 +4,7 @@ import { useAddMember, useCreateTask, useProject, useTasks, useUpdateTask, type 
 import { useAuth } from "../lib/auth";
 import { STATUSES, STATUS_LABELS, type Project, type Task, type TaskStatus } from "../lib/types";
 import { formatDate, isOverdue } from "../lib/format";
+import { ProjectSettings } from "../components/ProjectSettings";
 import { useFlip } from "../lib/motion";
 import { useTitle } from "../lib/title";
 import {
@@ -42,7 +43,7 @@ export function ProjectPage() {
           All projects
         </Link>
       </nav>
-      <div className="mb-7 grid gap-x-10 gap-y-5 md:grid-cols-[1fr_auto] md:items-end">
+      <div className="mb-7 grid gap-x-10 gap-y-5 md:grid-cols-[1fr_auto] md:items-start">
         <div className="min-w-0">
           <h1 className="text-3xl font-bold tracking-tight text-balance wrap-anywhere sm:text-4xl">{project.name}</h1>
           {project.description && <p className="mt-2 max-w-2xl wrap-anywhere text-ink-soft">{project.description}</p>}
@@ -106,7 +107,10 @@ export function ProjectPage() {
 function Board({ projectId, filters }: { projectId: string; filters: TaskFilters }) {
   const { data, isPending, error } = useTasks(projectId, filters);
   const update = useUpdateTask(projectId);
-  const boardRef = useFlip<HTMLDivElement>();
+  const [dragged, setDragged] = useState<Task | null>(null);
+  const [overLane, setOverLane] = useState<TaskStatus | null>(null);
+  const droppedTask = useRef<string | null>(null);
+  const boardRef = useFlip<HTMLDivElement>(droppedTask);
   const movedTask = useRef<string | null>(null);
   if (isPending) return <Loading label="Loading tasks" />;
   if (error) return <Alert>{error.message}</Alert>;
@@ -115,6 +119,19 @@ function Board({ projectId, filters }: { projectId: string; filters: TaskFilters
     TaskStatus,
     Task[]
   >;
+  function endDrag() {
+    setDragged(null);
+    setOverLane(null);
+  }
+
+  function onDrop(status: TaskStatus) {
+    if (dragged && dragged.status !== status) {
+      droppedTask.current = dragged.id;
+      update.mutate({ id: dragged.id, status });
+    }
+    endDrag();
+  }
+
   const filtered = Boolean(filters.q || filters.assignee || filters.priority);
 
   return (
@@ -129,7 +146,29 @@ function Board({ projectId, filters }: { projectId: string; filters: TaskFilters
           <section
             key={status}
             aria-labelledby={`col-${status}`}
-            className="flex min-w-0 flex-col rounded-lg bg-lane p-3 md:min-h-[24rem]"
+            onDragOver={(e) => {
+              // Only cards from this board can be dropped, not files or text from elsewhere.
+              if (!dragged) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (overLane !== status) setOverLane(status);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverLane(null);
+            }}
+            onDrop={(e) => {
+              if (!dragged) return;
+              e.preventDefault();
+              onDrop(status);
+            }}
+            className={cx(
+              "flex min-w-0 flex-col rounded-lg p-3 transition-colors md:min-h-[24rem]",
+              !dragged || dragged.status === status
+                ? "bg-lane"
+                : overLane === status
+                  ? "bg-done/25 outline-2 outline-pine"
+                  : "bg-lane outline-2 outline-todo outline-dashed",
+            )}
           >
             <h2 id={`col-${status}`} className="mb-3 flex items-center gap-2 px-1 font-semibold">
               <span className={cx("h-4.5 w-2 rounded-xs", STATUS_COLORS[status])} aria-hidden="true" />
@@ -143,6 +182,9 @@ function Board({ projectId, filters }: { projectId: string; filters: TaskFilters
                   key={task.id}
                   task={task}
                   movedTask={movedTask}
+                  dragging={dragged?.id === task.id}
+                  onDragStart={() => setDragged(task)}
+                  onDragEnd={endDrag}
                   onMove={(next) => update.mutate({ id: task.id, status: next })}
                 />
               ))}
@@ -209,9 +251,12 @@ interface TaskCardProps {
   onMove: (status: TaskStatus) => void;
   /** The task just moved from its own menu. Its card remounts in another lane and takes focus back. */
   movedTask: RefObject<string | null>;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
 }
 
-function TaskCard({ task, onMove, movedTask }: TaskCardProps) {
+function TaskCard({ task, onMove, movedTask, dragging, onDragStart, onDragEnd }: TaskCardProps) {
   const overdue = isOverdue(task.dueDate, task.status);
   const done = task.status === "done";
   const selectRef = useRef<HTMLSelectElement>(null);
@@ -225,13 +270,24 @@ function TaskCard({ task, onMove, movedTask }: TaskCardProps) {
   return (
     <li
       data-flip={task.id}
-      className="relative rounded-md bg-white p-3.5 shadow-[0_1px_0_var(--color-line)] transition-shadow hover:shadow-[0_6px_16px_-6px_rgb(18_48_43/0.35)]"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", task.title);
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      className={cx(
+        "relative cursor-grab rounded-md bg-white p-3.5 shadow-[0_1px_0_var(--color-line)] transition hover:shadow-[0_6px_16px_-6px_rgb(18_48_43/0.35)] active:cursor-grabbing",
+        dragging && "opacity-40",
+      )}
     >
       <div className="flex items-start gap-2">
         {done && <DoneCheck className="mt-0.5" />}
         <Link
           id={`task-link-${task.id}`}
           to={`tasks/${task.id}`}
+          draggable={false}
           className={cx(
             "min-w-0 leading-snug font-medium wrap-anywhere transition-colors hover:text-pine",
             done && "text-ink-soft",
@@ -286,6 +342,7 @@ function Members({ project }: { project: Project }) {
   const { user } = useAuth();
   const addMember = useAddMember(project.id);
   const [open, setOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const isOwner = user?.id === project.owner.id;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -313,7 +370,11 @@ function Members({ project }: { project: Project }) {
             Invite
           </Button>
         )}
+        <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
+          Settings
+        </Button>
       </div>
+      {settingsOpen && <ProjectSettings project={project} onClose={() => setSettingsOpen(false)} />}
       {open && isOwner && (
         <form
           onSubmit={(e) => void onSubmit(e).catch(() => undefined)}
@@ -326,7 +387,7 @@ function Members({ project }: { project: Project }) {
             type="email"
             placeholder="teammate@example.com"
             className="flex-1"
-            hint="They need a TaskFlow account first"
+            hint={user?.demoExpiresAt ? "In the demo, try lina@taskflow.example" : "They need a TaskFlow account first"}
             error={addMember.error?.message}
           />
           <Button type="submit" className="mt-6.5" loading={addMember.isPending}>

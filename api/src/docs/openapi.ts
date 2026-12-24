@@ -73,6 +73,7 @@ export const openapi = {
           id: { type: "string" },
           name: { type: "string" },
           email: { type: "string", format: "email" },
+          demoExpiresAt: { type: "string", format: "date-time", description: "Only on demo accounts" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
@@ -95,10 +96,19 @@ export const openapi = {
           name: { type: "string" },
           description: { type: "string" },
           owner: ref("UserSummary"),
-          members: { type: "array", items: ref("UserSummary") },
+          members: {
+            type: "array",
+            items: ref("UserSummary"),
+            description: "Ids only in the project list; full people everywhere else",
+          },
+          taskCounts: { ...ref("TaskCounts"), description: "Only in the project list" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
+      },
+      TaskCounts: {
+        type: "object",
+        properties: { todo: { type: "integer" }, in_progress: { type: "integer" }, done: { type: "integer" } },
       },
       Task: {
         type: "object",
@@ -158,6 +168,14 @@ export const openapi = {
           },
         }),
         responses: { 201: { description: "Created", ...json(ref("AuthResponse")) }, ...errors(400, 409) },
+      },
+    },
+    "/auth/demo": {
+      post: {
+        tags: ["Auth"],
+        summary: "Start a demo: a private account with sample projects, deleted after 24 hours",
+        security: [],
+        responses: { 201: { description: "Created", ...json(ref("AuthResponse")) } },
       },
     },
     "/auth/login": {
@@ -231,10 +249,7 @@ export const openapi = {
               type: "object",
               properties: {
                 project: ref("Project"),
-                taskCounts: {
-                  type: "object",
-                  properties: { todo: { type: "integer" }, in_progress: { type: "integer" }, done: { type: "integer" } },
-                },
+                taskCounts: ref("TaskCounts"),
               },
             }),
           },

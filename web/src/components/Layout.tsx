@@ -45,6 +45,11 @@ export function Layout() {
           )}
         </div>
       </header>
+      {user?.demoExpiresAt && (
+        <p className="bg-progress/25 px-4 py-2 text-center text-sm font-medium text-balance">
+          You're in a private demo. Change anything you like; it's deleted after 24 hours.
+        </p>
+      )}
       <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-10">
         <Outlet />
       </main>
