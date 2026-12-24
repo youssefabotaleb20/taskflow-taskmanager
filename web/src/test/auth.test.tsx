@@ -63,6 +63,21 @@ describe("authentication", () => {
     expect(screen.getByText("Youssef")).toBeInTheDocument();
   });
 
+  it("starts a demo in one click", async () => {
+    const { user } = renderApp("/login", { signedIn: false });
+    await user.click(await screen.findByRole("button", { name: /try the demo/i }));
+    expect(await screen.findByRole("link", { name: /sample project/i })).toBeInTheDocument();
+    expect(screen.getByText(/private demo/i)).toBeInTheDocument();
+  });
+
+  it("explains when the demo can't start", async () => {
+    server.use(http.post(`${API_BASE}/auth/demo`, () => HttpResponse.error()));
+    const { user } = renderApp("/login", { signedIn: false });
+    await user.click(await screen.findByRole("button", { name: /try the demo/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/can't reach the server/i);
+    expect(screen.getByRole("button", { name: /try the demo/i })).toBeEnabled();
+  });
+
   it("logs out and returns to the login page", async () => {
     const { user } = renderApp("/");
     await user.click(await screen.findByRole("button", { name: /log out/i }));

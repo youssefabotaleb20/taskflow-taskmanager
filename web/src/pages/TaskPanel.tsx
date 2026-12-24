@@ -5,7 +5,7 @@ import { useAuth } from "../lib/auth";
 import { PRIORITY_LABELS, STATUS_LABELS, type Project, type Task, type TaskPriority, type TaskStatus } from "../lib/types";
 import { timeAgo, toDateInput } from "../lib/format";
 import { Modal } from "../components/Modal";
-import { Alert, Avatar, Button, Loading } from "../components/ui";
+import { Alert, Avatar, Button, CloseIcon, Loading } from "../components/ui";
 
 const fieldClass = "control mt-1.5 font-normal";
 
@@ -30,9 +30,7 @@ export function TaskPanel() {
               Task details
             </h2>
             <Button variant="ghost" onClick={close} aria-label="Close task details" className="px-3">
-              <svg viewBox="0 0 16 16" className="size-4" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-                <path d="m3.5 3.5 9 9m0-9-9 9" strokeLinecap="round" />
-              </svg>
+              <CloseIcon />
             </Button>
           </div>
           <div className="flex-1 overflow-y-auto overscroll-contain">

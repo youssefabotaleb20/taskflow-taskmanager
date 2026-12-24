@@ -52,6 +52,16 @@ If the update itself fails, the card goes back to its old lane and the board say
 - **`PortfolioNotice`** opens once per browser session, tracked in `sessionStorage`. `PortfolioCredit` is the permanent line at the bottom of each page.
 - **`DemoBoard`** on the login and sign-up pages is local state only. It never calls the API.
 
+- **Drag and drop** uses the browser's own drag events. Dropping a card runs the same mutation as its status menu, which stays as the way to move cards by keyboard.
+
+### Demo accounts
+
+`POST /auth/demo` creates a user with `demoExpiresAt` set, fills in the sample projects (`services/demo.ts`) and signs the visitor in. `npm run seed` uses the same sample data.
+
+- **Cleanup needs no scheduler.** Starting a demo also deletes up to ten expired ones, with their projects, tasks, comments and refresh tokens. If nobody starts a demo, expired ones simply wait.
+- **Sample people** (Sara, Omar and Lina) are three shared accounts on the reserved `@taskflow.example` domain. Nobody can register that domain or log in to those accounts.
+- **Demo visitors can't invite real people,** so a throwaway project never lands in someone's list.
+
 ### Inside the API
 
 ```
@@ -86,7 +96,7 @@ erDiagram
 
 | Collection | Key fields | Indexes |
 | --- | --- | --- |
-| `users` | name, email (unique, lowercased), passwordHash (hidden by default) | email |
+| `users` | name, email (unique, lowercased), passwordHash (hidden by default), demoExpiresAt (demo accounts only) | email; demoExpiresAt (sparse) |
 | `refreshtokens` | user, tokenHash (unique), expiresAt | TTL on expiresAt, so MongoDB deletes expired tokens on its own |
 | `projects` | name, description, owner, members[] | members |
 | `tasks` | project, title, description, status, priority, assignee, dueDate, createdBy, commentCount, deletedAt | (project, status, createdAt) for the board; (project, updatedAt) for sync |
@@ -97,6 +107,8 @@ erDiagram
 **`commentCount` is stored on the task** rather than counted each time. The board shows a comment count on every card, and counting comments for 50 cards on every board load would be wasteful. The count goes up and down in the same handlers that create and delete comments.
 
 **Tasks are soft-deleted.** Deleting a task sets `deletedAt` instead of removing the document. Normal lists hide those tasks, but a sync request returns them, so an offline mobile client can find out that a task it has cached was deleted.
+
+**Task counts in the project list** come from one aggregation over all the projects on the page, not one query per project.
 
 ## Security model
 
@@ -120,6 +132,8 @@ erDiagram
 | API docs | A hand-written OpenAPI object, served through Swagger UI loaded from a CDN | **Generating docs from JSDoc comments:** that splits the spec across files. **`swagger-ui-express`:** it serves static files from `node_modules`, which serverless functions don't reliably bundle. |
 | Hosting | Vercel Hobby (free, no card) with MongoDB Atlas M0 | **Render:** the first plan, and `render.yaml` was written for it, but Render now needs a card even on its free plan, and the brief was zero spending. |
 | Web data layer | TanStack Query | **Redux or hand-written `useEffect` fetching:** caching, refetching and invalidation after a change would all have to be written by hand. |
+| Demo access | A private throwaway account per visitor | **One shared demo login:** visitors would see and overwrite each other's changes, and its password would be public. |
+| Drag and drop | Native drag events | **dnd-kit:** it adds touch and keyboard dragging, but the status menu already covers both. |
 | Card animation | A small FLIP hook on the Web Animations API | **Framer Motion:** a large dependency for one effect. **The View Transitions API:** it snapshots the whole page and blocks input while it runs. |
 | Modals | Native `<dialog>` | **A hand-made overlay** (the first version): Tab could move focus to the page behind it. |
 | Web tests | React Testing Library plus MSW, rendering the whole app | **Mocking `fetch` or the API module:** that tests the wiring rather than what the user sees. MSW keeps the real client code, token refresh included, in every test. |
@@ -136,7 +150,7 @@ erDiagram
 - **Tokens are kept in `localStorage`** in the web app. That's simple and works the same way as the mobile app, but any XSS bug could read them. An httpOnly cookie for the web client would be safer.
 - **Refresh-token reuse isn't treated as theft.** Rotation stops a token from working twice, but reusing an old token doesn't revoke the rest of that user's sessions.
 - **Cold starts.** After a period of no traffic, the first API request takes a second or two while Vercel starts the function and connects to MongoDB.
-- **Deleting a project isn't transactional.** Its tasks and comments are deleted in parallel. A crash halfway through could leave orphaned comments, which nothing would ever show.
+- **Deleting a project isn't transactional.** Its tasks and comments are deleted in parallel. The same goes for expired demos. A crash halfway through could leave orphaned comments, which nothing would ever show.
 - **Soft-deleted tasks are never purged.**
 - **Search is a case-insensitive regex on titles.** That's fine for a project's worth of tasks, but it can't use an index.
 - **Pagination uses page numbers.** If a task is added between two page loads, an item can appear on both pages or be skipped. Cursor pagination would avoid that.

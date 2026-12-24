@@ -5,6 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import { UserModel } from "../models/user.js";
 import { requireAuth } from "../middleware/auth.js";
 import { issueTokenPair, revokeRefreshToken, rotateRefreshToken } from "../services/tokens.js";
+import { createDemoUser, deleteExpiredDemos, SAMPLE_DOMAIN } from "../services/demo.js";
 import { HttpError } from "../utils/httpError.js";
 import { parse } from "../utils/validate.js";
 import { env } from "../config/env.js";
@@ -17,6 +18,15 @@ const authLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { error: { code: "rate_limited", message: "Too many attempts, try again later" } },
+});
+
+// Each demo writes a few dozen documents, so it gets a tighter limit than logging in.
+const demoLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: env.isTest ? 1000 : 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: { code: "rate_limited", message: "Too many demos started, try again later" } },
 });
 
 const registerSchema = z.object({
@@ -34,8 +44,18 @@ const refreshSchema = z.object({ refreshToken: z.string().min(1) });
 
 router.post("/register", authLimiter, async (req, res) => {
   const { name, email, password } = parse(registerSchema, req.body);
+  if (email.endsWith(SAMPLE_DOMAIN)) throw HttpError.badRequest("That email address is reserved for sample accounts");
   if (await UserModel.exists({ email })) throw HttpError.conflict("An account with this email already exists");
   const user = await UserModel.create({ name, email, passwordHash: await bcrypt.hash(password, env.isTest ? 4 : 12) });
+  res.status(201).json({ user, ...(await issueTokenPair(user.id)) });
+});
+
+router.post("/demo", demoLimiter, async (req, res) => {
+  const [user] = await Promise.all([
+    createDemoUser(),
+    // Cleaning up is a side job; if it fails, the visitor still gets their demo.
+    deleteExpiredDemos().catch((err) => req.log?.error(err, "Deleting expired demos failed")),
+  ]);
   res.status(201).json({ user, ...(await issueTokenPair(user.id)) });
 });
 

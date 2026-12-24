@@ -9,6 +9,7 @@ interface AuthState {
   retry: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
+  startDemo: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -62,6 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       register: async (name, email, password) => {
         startSession(await api("/auth/register", { method: "POST", body: { name, email, password }, auth: false }));
+      },
+      startDemo: async () => {
+        startSession(await api("/auth/demo", { method: "POST", auth: false }));
       },
       logout: async () => {
         const tokens = tokenStore.get();

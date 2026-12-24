@@ -3,7 +3,7 @@
 [![CI](https://github.com/youssefabotaleb20/taskflow-taskmanager/actions/workflows/ci.yml/badge.svg)](https://github.com/youssefabotaleb20/taskflow-taskmanager/actions/workflows/ci.yml)
 
 A task manager for small teams: projects, a three-column board, assignees, due dates and comments.
-**Live demo:** [taskflow-web-woad.vercel.app](https://taskflow-web-woad.vercel.app) · **API docs:** [taskflow-api-opal-ten.vercel.app/docs](https://taskflow-api-opal-ten.vercel.app/docs)
+**Live demo:** [taskflow-web-woad.vercel.app](https://taskflow-web-woad.vercel.app) (press "Try the demo", no account needed) · **API docs:** [taskflow-api-opal-ten.vercel.app/docs](https://taskflow-api-opal-ten.vercel.app/docs)
 
 It's a TypeScript monorepo with a REST API and a React web app. The API is also built to serve a React Native mobile app, so it has token refresh and offline sync.
 
@@ -17,9 +17,10 @@ It's a portfolio project, not a commercial product. The live site says so in a n
 
 ## Features
 
+- **One-click demo:** every visitor gets a private account with sample projects, deleted after 24 hours
 - **Accounts:** sign up, log in, short-lived JWT access tokens with rotating refresh tokens
-- **Projects:** create projects, invite teammates by email, remove members or leave a project
-- **Tasks:** status, priority, assignee, due date, description; search and filter; overdue flags
+- **Projects:** create, rename and delete projects, invite teammates by email, remove members or leave, and see each project's progress in the list
+- **Tasks:** drag cards between lanes, or use the status menu on touch and keyboard; status, priority, assignee, due date, description; search and filter; overdue flags
 - **Comments:** threaded under each task, with a live comment count on the board
 - **Permissions:** only members see a project (others get a 404), only the owner can manage it, only the creator or owner can delete a task
 - **Offline sync for mobile:** `GET /projects/:id/tasks?updatedSince=<time>` returns everything changed since the last sync, deletions included
@@ -55,7 +56,7 @@ api/
     config/env.ts        validated environment variables
     models/              User, Project, Task, Comment, RefreshToken
     routes/              auth, projects (+ members), tasks (+ comments)
-    services/            tokens (JWT + refresh rotation), access checks
+    services/            tokens (JWT + refresh rotation), access checks, demo accounts
     docs/openapi.ts      the OpenAPI document behind /docs
   test/                  integration tests against an in-memory MongoDB
 web/
@@ -97,8 +98,8 @@ npm run lint
 npm run typecheck
 ```
 
-- **API (29 tests):** each test hits the real Express app through Supertest, backed by a throwaway in-memory MongoDB. They cover auth and token rotation, permissions, filters, pagination, sync and comment counts.
-- **Web (36 tests):** React Testing Library renders the whole app and drives it the way a user would (labels, roles, keyboard). MSW stands in for the API with the same response shapes, so the tests cover login, the board, filters, the task panel, comments, the portfolio notice, and what happens when the server refuses a change or can't be reached.
+- **API (34 tests):** each test hits the real Express app through Supertest, backed by a throwaway in-memory MongoDB. They cover auth and token rotation, demo accounts and their cleanup, permissions, filters, pagination, sync and comment counts.
+- **Web (45 tests):** React Testing Library renders the whole app and drives it the way a user would (labels, roles, keyboard). MSW stands in for the API with the same response shapes, so the tests cover login, the board, filters, the task panel, comments, the portfolio notice, and what happens when the server refuses a change or can't be reached.
 
 GitHub Actions runs lint, typecheck, tests and builds for both packages on every push and pull request, then builds both Docker images.
 
@@ -113,10 +114,11 @@ All routes are under `/api/v1`. Full request and response schemas are at `/docs`
 | Method | Path | Notes |
 | --- | --- | --- |
 | POST | `/auth/register`, `/auth/login` | Returns `user`, `accessToken`, `refreshToken` |
+| POST | `/auth/demo` | Starts a demo: a private account with sample data, deleted after 24 hours |
 | POST | `/auth/refresh` | Exchanges a refresh token for a new pair; each refresh token works once |
 | POST | `/auth/logout` | Revokes a refresh token |
 | GET | `/auth/me` | The signed-in user |
-| GET, POST | `/projects` | Your projects; create one |
+| GET, POST | `/projects` | Your projects with task counts; create one |
 | GET, PATCH, DELETE | `/projects/:id` | Details with task counts; owner-only edits |
 | POST, DELETE | `/projects/:id/members[/:userId]` | Invite by email; remove or leave |
 | GET, POST | `/projects/:id/tasks` | Filters: `status`, `priority`, `assignee` (`me`, `none`, id), `q`, `updatedSince`, `sort`, `page`, `limit` |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "./render";
 import { API_BASE, alice, bob, db, seedProject, seedTask, server } from "./server";
@@ -43,6 +43,24 @@ describe("project board", () => {
     await waitFor(() => expect(within(column("Done")).getByText("Ship it")).toBeInTheDocument());
     expect(within(column("To do")).queryByText("Ship it")).not.toBeInTheDocument();
     expect(db.tasks[0].status).toBe("done");
+  });
+
+  it("moves a card dropped on another lane, and ignores its own lane", async () => {
+    const project = seedProject();
+    seedTask(project.id, { title: "Ship it" });
+    renderApp(`/projects/${project.id}`);
+    const card = (await screen.findByText("Ship it")).closest("li")!;
+    const dataTransfer = { setData: () => {}, effectAllowed: "", dropEffect: "" };
+
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.drop(column("To do"), { dataTransfer });
+    expect(db.tasks[0].status).toBe("todo");
+
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.dragOver(column("Done"), { dataTransfer });
+    fireEvent.drop(column("Done"), { dataTransfer });
+    await waitFor(() => expect(within(column("Done")).getByText("Ship it")).toBeInTheDocument());
+    await waitFor(() => expect(db.tasks[0].status).toBe("done"));
   });
 
   it("moves the task back and says so when the server refuses", async () => {

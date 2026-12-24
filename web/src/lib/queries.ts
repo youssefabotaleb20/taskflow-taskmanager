@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Comment, Page, Project, Task, TaskPriority, TaskStatus } from "./types";
 
@@ -51,12 +51,56 @@ export function useCreateProject() {
   });
 }
 
+export function useUpdateProject(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; description: string }) =>
+      api<unknown>(`/projects/${projectId}`, { method: "PATCH", body }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.project(projectId), exact: true }),
+        qc.invalidateQueries({ queryKey: keys.projects, exact: true }),
+      ]),
+  });
+}
+
+/** Marks a project you can no longer open as stale, without refetching it while its page is still showing. */
+function forgetProject(qc: QueryClient, projectId: string) {
+  qc.invalidateQueries({ queryKey: keys.project(projectId), refetchType: "none" });
+  qc.invalidateQueries({ queryKey: keys.projects, exact: true });
+}
+
+export function useDeleteProject(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>(`/projects/${projectId}`, { method: "DELETE" }),
+    onSuccess: () => forgetProject(qc, projectId),
+  });
+}
+
+export function useRemoveMember(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId }: { userId: string; leaving: boolean }) =>
+      api<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
+    onSuccess: (_data, { leaving }) => {
+      if (leaving) return forgetProject(qc, projectId);
+      // The project's own key also covers its task lists, where the person was just unassigned.
+      qc.invalidateQueries({ queryKey: keys.project(projectId) });
+      qc.invalidateQueries({ queryKey: keys.projects, exact: true });
+    },
+  });
+}
+
 export function useAddMember(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (email: string) =>
       api<{ project: Project }>(`/projects/${projectId}/members`, { method: "POST", body: { email } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.project(projectId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.project(projectId) });
+      qc.invalidateQueries({ queryKey: keys.projects, exact: true });
+    },
   });
 }
 
@@ -79,6 +123,7 @@ export function useCreateTask(projectId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.allTasks(projectId) });
       qc.invalidateQueries({ queryKey: keys.project(projectId), exact: true });
+      qc.invalidateQueries({ queryKey: keys.projects, exact: true });
     },
   });
 }
@@ -129,6 +174,7 @@ export function useUpdateTask(projectId: string) {
       qc.invalidateQueries({ queryKey: keys.task(id), exact: true });
       qc.invalidateQueries({ queryKey: keys.allTasks(projectId) });
       qc.invalidateQueries({ queryKey: keys.project(projectId), exact: true });
+      qc.invalidateQueries({ queryKey: keys.projects, exact: true });
     },
   });
 }
@@ -140,6 +186,7 @@ export function useDeleteTask(projectId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.allTasks(projectId) });
       qc.invalidateQueries({ queryKey: keys.project(projectId), exact: true });
+      qc.invalidateQueries({ queryKey: keys.projects, exact: true });
     },
   });
 }
