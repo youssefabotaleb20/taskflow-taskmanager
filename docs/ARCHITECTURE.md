@@ -112,7 +112,7 @@ erDiagram
 
 ## Security model
 
-- **Passwords** are hashed with bcrypt at cost 12. Login gives the same "Email or password is incorrect" message whether the email exists or not.
+- **Passwords** are hashed with bcrypt at cost 12. Login gives the same "Email or password is incorrect" message whether the email exists or not, and checks a password hash either way, so the response time doesn't reveal it either.
 - **Access tokens** are JWTs signed with HS256. They last 15 minutes and carry only the user id. The algorithm is pinned when verifying, so a token can't switch it.
 - **Refresh tokens** are random 48-byte strings. Only their SHA-256 hash is stored, so a leaked database can't be used to sign in. Each refresh token works once: using it deletes it and issues a new pair (rotation). Logout deletes it.
 - **Authorization is checked on every route, from the data.** A user who isn't a member gets a 404, not a 403, so project and task ids don't reveal that they exist. Only the owner can rename or delete a project and manage members. Only a task's creator or the project owner can delete it. Assignees must be project members.
