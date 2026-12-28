@@ -98,7 +98,7 @@ npm run lint
 npm run typecheck
 ```
 
-- **API (34 tests):** each test hits the real Express app through Supertest, backed by a throwaway in-memory MongoDB. They cover auth and token rotation, demo accounts and their cleanup, permissions, filters, pagination, sync and comment counts.
+- **API (36 tests):** each test hits the real Express app through Supertest, backed by a throwaway in-memory MongoDB. They cover auth and token rotation, demo accounts and their cleanup, permissions, filters, pagination, sync and comment counts.
 - **Web (45 tests):** React Testing Library renders the whole app and drives it the way a user would (labels, roles, keyboard). MSW stands in for the API with the same response shapes, so the tests cover login, the board, filters, the task panel, comments, the portfolio notice, and what happens when the server refuses a change or can't be reached.
 
 GitHub Actions runs lint, typecheck, tests and builds for both packages on every push and pull request, then builds both Docker images.

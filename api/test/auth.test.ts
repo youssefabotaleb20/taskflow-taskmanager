@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import bcrypt from "bcryptjs";
+import { describe, expect, it, vi } from "vitest";
+import { UserModel } from "../src/models/user.js";
 import { api, signUp } from "./helpers.js";
 
 describe("auth", () => {
@@ -29,6 +31,20 @@ describe("auth", () => {
     expect(res.status).toBe(409);
   });
 
+  it("answers 409 when the same sign-up arrives twice at once", async () => {
+    await UserModel.init(); // the unique index is what decides the race
+    const body = { name: "Twice", email: "twice@example.com", password: "password123" };
+    // Both requests find no account, as they do when they arrive together.
+    const exists = vi.spyOn(UserModel, "exists").mockResolvedValue(null);
+    const send = () => api().post("/api/v1/auth/register").send(body);
+    const results = await Promise.all([send(), send()]);
+    exists.mockRestore();
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)?.body.error.message).toBe("An account with this email already exists");
+    expect(await UserModel.countDocuments({ email: body.email })).toBe(1);
+  });
+
   it("logs in with the right password only", async () => {
     const { email } = await signUp();
     const ok = await api().post("/api/v1/auth/login").send({ email, password: "password123" });
@@ -37,6 +53,21 @@ describe("auth", () => {
 
     const bad = await api().post("/api/v1/auth/login").send({ email, password: "wrong-password" });
     expect(bad.status).toBe(401);
+  });
+
+  it("checks a password of the same cost whether or not the account exists", async () => {
+    const { email } = await signUp();
+    const compare = vi.spyOn(bcrypt, "compare");
+    const login = (address: string) => api().post("/api/v1/auth/login").send({ email: address, password: "wrong-password" });
+    const known = await login(email);
+    const unknown = await login("nobody@example.com");
+    const costs = compare.mock.calls.map(([, hash]) => bcrypt.getRounds(hash));
+    compare.mockRestore();
+
+    expect(unknown.status).toBe(401);
+    expect(unknown.body).toEqual(known.body);
+    expect(costs).toHaveLength(2);
+    expect(costs[1]).toBe(costs[0]);
   });
 
   it("protects /me and returns the user for a valid token", async () => {

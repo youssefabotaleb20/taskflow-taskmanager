@@ -29,6 +29,12 @@ const demoLimiter = rateLimit({
   message: { error: { code: "rate_limited", message: "Too many demos started, try again later" } },
 });
 
+const PASSWORD_COST = env.isTest ? 4 : 12;
+
+// Belongs to no account. Login checks it when the email is unknown, so the answer takes
+// as long as it does for a real account and doesn't reveal which emails are registered.
+const UNKNOWN_USER_HASH = `$2b$${String(PASSWORD_COST).padStart(2, "0")}$${"a".repeat(21)}e${"a".repeat(31)}`;
+
 const registerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().toLowerCase().email(),
@@ -45,8 +51,13 @@ const refreshSchema = z.object({ refreshToken: z.string().min(1) });
 router.post("/register", authLimiter, async (req, res) => {
   const { name, email, password } = parse(registerSchema, req.body);
   if (email.endsWith(SAMPLE_DOMAIN)) throw HttpError.badRequest("That email address is reserved for sample accounts");
-  if (await UserModel.exists({ email })) throw HttpError.conflict("An account with this email already exists");
-  const user = await UserModel.create({ name, email, passwordHash: await bcrypt.hash(password, env.isTest ? 4 : 12) });
+  const emailTaken = HttpError.conflict("An account with this email already exists");
+  if (await UserModel.exists({ email })) throw emailTaken;
+  const passwordHash = await bcrypt.hash(password, PASSWORD_COST);
+  const user = await UserModel.create({ name, email, passwordHash }).catch((err) => {
+    // Two sign-ups can both pass the check above; the unique index on email stops the second.
+    throw err?.code === 11000 ? emailTaken : err;
+  });
   res.status(201).json({ user, ...(await issueTokenPair(user.id)) });
 });
 
@@ -62,7 +73,8 @@ router.post("/demo", demoLimiter, async (req, res) => {
 router.post("/login", authLimiter, async (req, res) => {
   const { email, password } = parse(loginSchema, req.body);
   const user = await UserModel.findOne({ email }).select("+passwordHash");
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+  const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? UNKNOWN_USER_HASH);
+  if (!user || !passwordMatches) {
     throw HttpError.unauthorized("Email or password is incorrect");
   }
   res.json({ user, ...(await issueTokenPair(user.id)) });
